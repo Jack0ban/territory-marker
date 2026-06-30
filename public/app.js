@@ -8,6 +8,8 @@ const LABEL = { poop: "Poop", urine: "Urine", vomit: "Vomit" };
 const CELL_LAT_DEG = 5 / 111320;
 
 let user = null;            // username, from the server (cookie session)
+let userColor = null;       // the logged-in user's chosen territory colour
+let userColors = {};        // username -> colour, for everyone (from the server)
 let cells = {};
 let remaining = {};
 let pendingType = null;
@@ -63,7 +65,8 @@ function tally(cell) {
 
 const PALETTE = ["#ff5d5d","#ffb020","#34d399","#60a5fa","#c084fc","#f472b6","#22d3ee","#a3e635","#fb923c","#e879f9"];
 function colorFor(name) {
-  let h = 0;
+  if (userColors[name]) return userColors[name];   // the user's chosen colour
+  let h = 0;                                        // fallback: stable hash
   for (let i = 0; i < (name || "").length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
   return PALETTE[h % PALETTE.length];
 }
@@ -83,7 +86,12 @@ let selectedCellId = null;
 
 async function refreshCells() {
   const { ok, data } = await api("/api/cells");
-  if (ok) { cells = data.cells || {}; renderCells(); }
+  if (ok) {
+    cells = data.cells || {};
+    if (data.colors) userColors = { ...userColors, ...data.colors };
+    renderCells();
+    if (selectedCellId) updateClaimStatus(); // refresh the "points behind" line
+  }
 }
 function renderCells() {
   cellLayer.clearLayers();
@@ -180,10 +188,46 @@ function placePin(lat, lng, openPanel = true) {
 function updateSelection({ lat, lng }) {
   selectedCellId = cellIdFor(lat, lng);
   if (selectedRect) selectedRect.remove();
+  // Preview the square in YOUR colour
   selectedRect = L.rectangle(cellBounds(selectedCellId), {
-    color: "#ffffff", weight: 2, dashArray: "6 4", fillOpacity: 0.08
+    color: userColor || "#ffffff", weight: 3, dashArray: "6 4",
+    fillColor: userColor || "#ffffff", fillOpacity: 0.15
   }).addTo(map);
   $("#claimCoords").textContent = `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  updateClaimStatus();
+}
+
+// Show who owns the selected square and how far behind you are.
+function updateClaimStatus() {
+  const el = $("#claimStatus");
+  const cell = cells[selectedCellId];
+  if (!cell || !cell.deposits.length) {
+    el.className = "claim-status free";
+    el.innerHTML = "🟢 <b>Unclaimed land!</b> Plant your flag to take it.";
+    return;
+  }
+  const { owner, ownerPoints, totals } = tally(cell);
+  const mine = totals[user] || 0;
+  if (owner === user) {
+    el.className = "claim-status mine";
+    el.innerHTML = `👑 <b>This square is yours</b> — ${ownerPoints} pts. Add more to defend it.`;
+  } else {
+    const behind = ownerPoints - mine;
+    const needPoints = behind + 1;
+    el.className = "claim-status theirs";
+    el.innerHTML =
+      `🚩 Owned by <b>${escapeHtml(owner)}</b> (${ownerPoints} pts). You have ${mine}.<br>` +
+      `You're <b>${behind} pts behind</b> — score <b>${needPoints}+</b> more to take it ` +
+      `(e.g. ${neededExamples(needPoints)}).`;
+  }
+}
+function neededExamples(n) {
+  // Suggest how to reach n points with the cheapest mix
+  if (n <= 2) return "1 urine 💧";
+  if (n <= 5) return "1 poop 💩";
+  if (n <= 7) return "1 vomit 🤮";
+  const vomits = Math.ceil(n / 7);
+  return `${vomits}× vomit 🤮`;
 }
 map.on("click", (e) => placePin(e.latlng.lat, e.latlng.lng));
 
@@ -194,7 +238,7 @@ document.querySelectorAll(".type").forEach(btn => {
     document.querySelectorAll(".type").forEach(b => b.classList.remove("sel"));
     btn.classList.add("sel");
     pendingType = btn.dataset.type;
-    $("#submitClaim").disabled = false;
+    updateSubmitState();
   });
 });
 $("#photoInput").addEventListener("change", async (e) => {
@@ -203,7 +247,15 @@ $("#photoInput").addEventListener("change", async (e) => {
   pendingPhoto = await shrinkImage(file);
   $("#photoPreview").src = pendingPhoto;
   $("#photoPreview").classList.remove("hidden");
+  updateSubmitState();
 });
+// Photo is mandatory: need both a type AND a photo to submit.
+function updateSubmitState() {
+  const ok = !!pendingType && !!pendingPhoto;
+  $("#submitClaim").disabled = !ok;
+  $("#submitClaim").textContent =
+    !pendingType ? "Pick a type" : !pendingPhoto ? "Add a photo first" : "Plant my flag";
+}
 $("#submitClaim").addEventListener("click", async () => {
   if (!claimPin || !pendingType) return;
   const { lat, lng } = claimPin.getLatLng();
@@ -224,6 +276,7 @@ $("#submitClaim").addEventListener("click", async () => {
   document.querySelectorAll(".type").forEach(b => b.classList.remove("sel"));
   $("#photoPreview").classList.add("hidden");
   $("#photoInput").value = "";
+  updateSubmitState();
   updateTypeButtons();
   await refreshCells();
   if (!$("#boardPanel").classList.contains("hidden")) await loadBoard();
@@ -298,7 +351,10 @@ let boardSort = "squares";
 let boardData = [];
 async function loadBoard() {
   const { ok, data } = await api("/api/leaderboard");
-  if (ok) boardData = data.leaderboard;
+  if (ok) {
+    boardData = data.leaderboard;
+    for (const s of boardData) if (s.color) userColors[s.name] = s.color;
+  }
   renderBoard();
 }
 $("#boardBtn").addEventListener("click", async () => {
@@ -329,15 +385,29 @@ function renderBoard() {
 }
 
 /* =========================================================
+   Colour swatches (reusable)
+   ========================================================= */
+let registerColor = PALETTE[0];
+function renderSwatches(container, current, onPick) {
+  container.innerHTML = "";
+  PALETTE.forEach(c => {
+    const sw = document.createElement("div");
+    sw.className = "swatch" + (c === current ? " sel" : "");
+    sw.style.background = c;
+    sw.title = c;
+    sw.addEventListener("click", () => {
+      container.querySelectorAll(".swatch").forEach(x => x.classList.remove("sel"));
+      sw.classList.add("sel");
+      onPick(c);
+    });
+    container.appendChild(sw);
+  });
+}
+
+/* =========================================================
    Auth (login / register)
    ========================================================= */
 let authMode = "login"; // or "register"
-$("#meBtn").addEventListener("click", async () => {
-  if (user) {
-    await api("/api/logout", { method: "POST" });
-    location.reload();
-  } else { openAuth(); }
-});
 function openAuth() {
   authMode = "login";
   applyAuthMode();
@@ -351,6 +421,8 @@ function applyAuthMode() {
   $("#authSubmit").textContent = reg ? "Create account" : "Log in";
   $("#authSwitchText").textContent = reg ? "Already have an account?" : "New here?";
   $("#authSwitch").textContent = reg ? "Log in" : "Create an account";
+  $("#authColorRow").classList.toggle("hidden", !reg);
+  if (reg) renderSwatches($("#authSwatches"), registerColor, (c) => { registerColor = c; });
 }
 $("#authSwitch").addEventListener("click", (e) => {
   e.preventDefault();
@@ -364,15 +436,41 @@ async function submitAuth() {
   const username = $("#authUser").value.trim();
   const password = $("#authPass").value;
   if (!username || !password) return showAuthError("Enter a username and password");
-  const { ok, data } = await api(`/api/${authMode}`, {
-    method: "POST", body: JSON.stringify({ username, password }),
-  });
+  const body = { username, password };
+  if (authMode === "register") body.color = registerColor;
+  const { ok, data } = await api(`/api/${authMode}`, { method: "POST", body: JSON.stringify(body) });
   if (!ok) return showAuthError(data.error || "Something went wrong");
   user = data.username;
+  if (data.color) { userColor = data.color; userColors[user] = data.color; }
   hide("authModal");
   onLoggedIn();
 }
 function showAuthError(msg) { const el = $("#authError"); el.textContent = msg; el.classList.remove("hidden"); }
+
+/* =========================================================
+   Account modal (change colour / log out)
+   ========================================================= */
+$("#meBtn").addEventListener("click", () => { if (user) openAccount(); else openAuth(); });
+function openAccount() {
+  $("#accountName").textContent = `Logged in as ${user}`;
+  renderSwatches($("#accountSwatches"), userColor, pickColor);
+  show("accountModal");
+}
+async function pickColor(c) {
+  const { ok, data } = await api("/api/color", { method: "POST", body: JSON.stringify({ color: c }) });
+  if (!ok) { flash(data.error || "Couldn't change colour"); return; }
+  userColor = data.color;
+  userColors[user] = data.color;
+  $("#meDot").style.background = userColor;
+  renderCells();
+  if (!$("#boardPanel").classList.contains("hidden")) renderBoard();
+  if (selectedCellId) updateSelection(claimPin ? claimPin.getLatLng() : { lat: 0, lng: 0 });
+  flash("🎨 Territory colour updated");
+}
+$("#logoutBtn").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST" });
+  location.reload();
+});
 
 /* =========================================================
    Helpers
@@ -419,9 +517,10 @@ function shrinkImage(file) {
    Boot
    ========================================================= */
 async function onLoggedIn() {
+  if (userColor) userColors[user] = userColor;
   $("#meName").textContent = user;
-  $("#meBtn").title = "Log out";
-  $("#meDot").style.background = colorFor(user);
+  $("#meBtn").title = "Account & colour";
+  $("#meDot").style.background = userColor || colorFor(user);
   await refreshQuota();
   updateTypeButtons();
   startLocationWatch(); // asks permission, then shows the live blue dot
@@ -431,8 +530,11 @@ async function init() {
   if (cfg.ok) CONFIG = cfg.data;
   await refreshCells();
   const me = await api("/api/me");
-  if (me.ok) { user = me.data.username; await onLoggedIn(); }
-  else { openAuth(); }
+  if (me.ok) {
+    user = me.data.username;
+    userColor = me.data.color || null;
+    await onLoggedIn();
+  } else { openAuth(); }
   setInterval(refreshCells, 12000);
 }
 init();

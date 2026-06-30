@@ -95,6 +95,11 @@ function requireAuth(req, res, next) {
   }
 }
 
+/* ---------- Territory colours ---------- */
+const PALETTE = ["#ff5d5d","#ffb020","#34d399","#60a5fa","#c084fc","#f472b6","#22d3ee","#a3e635","#fb923c","#e879f9"];
+const randomColor = () => PALETTE[Math.floor(Math.random() * PALETTE.length)];
+const isValidColor = (c) => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
+
 /* ---------- Validation ---------- */
 const USERNAME_RE = /^[A-Za-z0-9_ ]{2,20}$/;
 const isValidCoord = (lat, lng) =>
@@ -144,11 +149,12 @@ app.post("/api/register", authLimiter, async (req, res) => {
   const password = String(req.body?.password || "");
   if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "Username: 2–20 letters, numbers, spaces or _" });
   if (password.length < 4 || password.length > 200) return res.status(400).json({ error: "Password must be 4–200 characters" });
+  const color = isValidColor(req.body?.color) ? req.body.color : randomColor();
   const hash = await bcrypt.hash(password, 10);
-  const created = await db.createUser(username, hash, Date.now());
+  const created = await db.createUser(username, hash, color, Date.now());
   if (!created) return res.status(409).json({ error: "That name is taken" });
   setAuthCookie(res, { id: created.id, username });
-  res.json({ username });
+  res.json({ username, color });
 });
 
 app.post("/api/login", authLimiter, async (req, res) => {
@@ -157,15 +163,35 @@ app.post("/api/login", authLimiter, async (req, res) => {
   const user = await db.getUserByUsername(username);
   if (!user || !(await bcrypt.compare(password, user.pass_hash)))
     return res.status(401).json({ error: "Wrong name or password" });
+  let color = user.color;
+  if (!color) { color = randomColor(); await db.updateColor(user.id, color); } // backfill legacy users
   setAuthCookie(res, user);
-  res.json({ username: user.username });
+  res.json({ username: user.username, color });
 });
 
 app.post("/api/logout", (_req, res) => { res.clearCookie("token"); res.json({ ok: true }); });
 
-app.get("/api/me", requireAuth, (req, res) => res.json({ username: req.user.username }));
+app.get("/api/me", requireAuth, async (req, res) => {
+  const u = await db.getUserByUsername(req.user.username);
+  res.json({ username: req.user.username, color: u?.color || null });
+});
 
-app.get("/api/cells", async (_req, res) => res.json({ cells: await buildCells() }));
+app.post("/api/color", requireAuth, async (req, res) => {
+  const color = req.body?.color;
+  if (!isValidColor(color)) return res.status(400).json({ error: "Invalid colour" });
+  await db.updateColor(req.user.id, color);
+  res.json({ ok: true, color });
+});
+
+async function colorMap() {
+  const rows = await db.userColors();
+  const m = {};
+  for (const r of rows) if (r.color) m[r.username] = r.color;
+  return m;
+}
+
+app.get("/api/cells", async (_req, res) =>
+  res.json({ cells: await buildCells(), colors: await colorMap() }));
 
 app.get("/api/photo/:id", async (req, res) => {
   const photo = await db.getPhoto(Number(req.params.id));
@@ -176,7 +202,11 @@ app.get("/api/photo/:id", async (req, res) => {
 app.get("/api/quota", requireAuth, async (req, res) =>
   res.json({ remaining: await remainingFor(req.user.id), limits: DAILY_LIMITS }));
 
-app.get("/api/leaderboard", async (_req, res) => res.json({ leaderboard: await leaderboard() }));
+app.get("/api/leaderboard", async (_req, res) => {
+  const colors = await colorMap();
+  const board = (await leaderboard()).map(r => ({ ...r, color: colors[r.name] || null }));
+  res.json({ leaderboard: board });
+});
 
 app.post("/api/deposit", writeLimiter, requireAuth, async (req, res) => {
   const { lat, lng, type, photo } = req.body || {};

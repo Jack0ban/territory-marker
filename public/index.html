@@ -44,14 +44,16 @@
     <p class="muted tiny" id="pinHint">Drag the pin 📍 to set the exact spot, or tap the map.</p>
     <p class="muted" id="claimCoords"></p>
 
+    <div id="claimStatus" class="claim-status"></div>
+
     <div class="types">
       <button class="type" data-type="poop"><span>💩</span>Poop<small>+5</small><em class="left" data-left="poop"></em></button>
       <button class="type" data-type="urine"><span>💧</span>Urine<small>+2</small><em class="left" data-left="urine"></em></button>
       <button class="type" data-type="vomit"><span>🤮</span>Vomit<small>+7</small><em class="left" data-left="vomit"></em></button>
     </div>
 
-    <label class="photo-label">
-      📷 Add a photo (toilet / the spot) — optional
+    <label class="photo-label" id="photoLabel">
+      📷 Add a photo (toilet / the spot) — <b>required</b>
       <input id="photoInput" type="file" accept="image/*" capture="environment" />
     </label>
     <img id="photoPreview" class="photo-preview hidden" alt="preview" />
@@ -80,6 +82,10 @@
       <p class="muted" id="authSub">Pick your name & password. Your squares and points are tracked under it.</p>
       <input id="authUser" type="text" maxlength="20" placeholder="Username" autocomplete="username" />
       <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" />
+      <div id="authColorRow" class="color-row hidden">
+        <span class="muted tiny">Your territory colour:</span>
+        <div id="authSwatches" class="swatches"></div>
+      </div>
       <p id="authError" class="auth-error hidden"></p>
       <div class="modal-actions">
         <button id="authSubmit" class="primary">Log in</button>
@@ -88,6 +94,22 @@
         <span id="authSwitchText">New here?</span>
         <a id="authSwitch" href="#">Create an account</a>
       </p>
+    </div>
+  </div>
+
+  <!-- ============ ACCOUNT MODAL ============ -->
+  <div id="accountModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="panel-head">
+        <h3 style="margin:0">Your account</h3>
+        <button class="x" data-close="accountModal">✕</button>
+      </div>
+      <p class="muted" id="accountName"></p>
+      <span class="muted tiny">Territory colour</span>
+      <div id="accountSwatches" class="swatches"></div>
+      <div class="modal-actions">
+        <button id="logoutBtn" class="primary" style="background:#3a3f4f;color:var(--text)">Log out</button>
+      </div>
     </div>
   </div>
 

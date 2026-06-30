@@ -137,6 +137,23 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .modal-card input + input { margin-top: 10px; }
 .modal-actions { margin-top: 14px; }
 .auth-error { color: #ff6b6b; font-size: 13px; margin: 10px 0 0; }
+
+/* Ownership status in the claim panel */
+.claim-status { font-size: 13px; line-height: 1.4; margin: 4px 0 2px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); }
+.claim-status.empty   { display: none; }
+.claim-status.mine    { border-left: 3px solid #34d399; }
+.claim-status.theirs  { border-left: 3px solid #ff6b6b; }
+.claim-status.free    { border-left: 3px solid var(--accent); }
+.claim-status b { font-weight: 800; }
+
+/* Colour swatches */
+.color-row { margin-top: 12px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.swatch {
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+  border: 3px solid transparent; box-shadow: 0 1px 3px rgba(0,0,0,.4);
+}
+.swatch.sel { border-color: #fff; transform: scale(1.12); }
 .switch { margin-top: 14px; text-align: center; }
 .switch a { color: var(--accent); text-decoration: none; }
 

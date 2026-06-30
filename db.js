@@ -24,8 +24,10 @@ async function createPg() {
       id SERIAL PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
       pass_hash TEXT NOT NULL,
+      color TEXT,
       created_at BIGINT NOT NULL
     );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS color TEXT;
     CREATE TABLE IF NOT EXISTS deposits (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL,
@@ -45,11 +47,11 @@ async function createPg() {
 
   return {
     kind: "postgres",
-    async createUser(username, hash, createdAt) {
+    async createUser(username, hash, color, createdAt) {
       try {
         const r = await pool.query(
-          "INSERT INTO users (username, pass_hash, created_at) VALUES ($1,$2,$3) RETURNING id",
-          [username, hash, createdAt]
+          "INSERT INTO users (username, pass_hash, color, created_at) VALUES ($1,$2,$3,$4) RETURNING id",
+          [username, hash, color, createdAt]
         );
         return { id: r.rows[0].id };
       } catch (e) {
@@ -58,8 +60,15 @@ async function createPg() {
       }
     },
     async getUserByUsername(username) {
-      const r = await pool.query("SELECT id, username, pass_hash FROM users WHERE username=$1", [username]);
+      const r = await pool.query("SELECT id, username, pass_hash, color FROM users WHERE username=$1", [username]);
       return r.rows[0] || null;
+    },
+    async updateColor(userId, color) {
+      await pool.query("UPDATE users SET color=$1 WHERE id=$2", [color, userId]);
+    },
+    async userColors() {
+      const r = await pool.query("SELECT username, color FROM users");
+      return r.rows;
     },
     async insertDeposit(d) {
       await pool.query(
@@ -99,6 +108,7 @@ async function createSqlite() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       username TEXT UNIQUE NOT NULL,
       pass_hash TEXT NOT NULL,
+      color TEXT,
       created_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS deposits (
@@ -117,9 +127,13 @@ async function createSqlite() {
     CREATE INDEX IF NOT EXISTS idx_cell ON deposits(cell_id);
     CREATE INDEX IF NOT EXISTS idx_userday ON deposits(user_id, type, day);
   `);
+  // Migrate older DBs that predate the color column.
+  try { db.exec("ALTER TABLE users ADD COLUMN color TEXT"); } catch { /* already exists */ }
 
-  const sCreateUser = db.prepare("INSERT INTO users (username, pass_hash, created_at) VALUES (?,?,?)");
-  const sGetUser = db.prepare("SELECT id, username, pass_hash FROM users WHERE username=?");
+  const sCreateUser = db.prepare("INSERT INTO users (username, pass_hash, color, created_at) VALUES (?,?,?,?)");
+  const sGetUser = db.prepare("SELECT id, username, pass_hash, color FROM users WHERE username=?");
+  const sUpdateColor = db.prepare("UPDATE users SET color=? WHERE id=?");
+  const sColors = db.prepare("SELECT username, color FROM users");
   const sInsert = db.prepare(
     `INSERT INTO deposits (user_id, username, cell_id, type, points, lat, lng, photo, day, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?)`
@@ -133,9 +147,9 @@ async function createSqlite() {
 
   return {
     kind: "sqlite",
-    async createUser(username, hash, createdAt) {
+    async createUser(username, hash, color, createdAt) {
       try {
-        const r = sCreateUser.run(username, hash, createdAt);
+        const r = sCreateUser.run(username, hash, color, createdAt);
         return { id: Number(r.lastInsertRowid) };
       } catch (e) {
         if (String(e.message).includes("UNIQUE")) return null;
@@ -143,6 +157,8 @@ async function createSqlite() {
       }
     },
     async getUserByUsername(username) { return sGetUser.get(username) || null; },
+    async updateColor(userId, color) { sUpdateColor.run(color, userId); },
+    async userColors() { return sColors.all(); },
     async insertDeposit(d) {
       sInsert.run(d.userId, d.username, d.cellId, d.type, d.points, d.lat, d.lng, d.photo, d.day, d.createdAt);
     },
