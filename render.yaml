@@ -1,0 +1,16 @@
+# Render Blueprint — https://render.com
+# Deploys the web service. Pair it with a free Neon Postgres (set DATABASE_URL).
+services:
+  - type: web
+    name: territory-marker
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true      # Render creates a strong random secret
+      - key: DATABASE_URL
+        sync: false              # paste your Neon connection string in the dashboard

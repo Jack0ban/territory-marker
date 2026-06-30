@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>💩 Territory Marker</title>
+
+  <!-- Leaflet (free map, no API key needed) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ============ MAP ============ -->
+  <div id="map"></div>
+
+  <!-- ============ TOP BAR ============ -->
+  <header class="topbar">
+    <div class="brand">💩 Territory&nbsp;Marker</div>
+
+    <div class="search">
+      <input id="searchInput" type="text" placeholder="Search a place…  (e.g. Times Square)" autocomplete="off" />
+      <button id="searchBtn" title="Search">🔍</button>
+      <ul id="searchResults" class="search-results hidden"></ul>
+    </div>
+
+    <button id="meBtn" class="pill" title="Your profile">
+      <span id="meDot" class="dot"></span>
+      <span id="meName">Guest</span>
+    </button>
+  </header>
+
+  <!-- ============ FLOATING BUTTONS ============ -->
+  <button id="locateBtn" class="fab" title="Go to my location">📍</button>
+  <button id="boardBtn" class="fab fab-board" title="Leaderboard">🏆</button>
+
+  <!-- ============ CLAIM PANEL ============ -->
+  <div id="claimPanel" class="panel hidden">
+    <div class="panel-head">
+      <strong>Claim this 5×5 m square</strong>
+      <button class="x" data-close="claimPanel">✕</button>
+    </div>
+    <p class="muted tiny" id="pinHint">Drag the pin 📍 to set the exact spot, or tap the map.</p>
+    <p class="muted" id="claimCoords"></p>
+
+    <div class="types">
+      <button class="type" data-type="poop"><span>💩</span>Poop<small>+5</small><em class="left" data-left="poop"></em></button>
+      <button class="type" data-type="urine"><span>💧</span>Urine<small>+2</small><em class="left" data-left="urine"></em></button>
+      <button class="type" data-type="vomit"><span>🤮</span>Vomit<small>+7</small><em class="left" data-left="vomit"></em></button>
+    </div>
+
+    <label class="photo-label">
+      📷 Add a photo (toilet / the spot) — optional
+      <input id="photoInput" type="file" accept="image/*" capture="environment" />
+    </label>
+    <img id="photoPreview" class="photo-preview hidden" alt="preview" />
+
+    <button id="submitClaim" class="primary" disabled>Plant my flag</button>
+  </div>
+
+  <!-- ============ LEADERBOARD ============ -->
+  <div id="boardPanel" class="panel board hidden">
+    <div class="panel-head">
+      <strong>🏆 Global Leaderboard</strong>
+      <button class="x" data-close="boardPanel">✕</button>
+    </div>
+    <div class="board-tabs">
+      <button class="tab active" data-sort="squares">By territory</button>
+      <button class="tab" data-sort="points">By points</button>
+    </div>
+    <ol id="boardList" class="board-list"></ol>
+    <p class="muted tiny">Shared across everyone using this server. 🌍</p>
+  </div>
+
+  <!-- ============ AUTH MODAL ============ -->
+  <div id="authModal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="authTitle">💩 Welcome — log in</h3>
+      <p class="muted" id="authSub">Pick your name & password. Your squares and points are tracked under it.</p>
+      <input id="authUser" type="text" maxlength="20" placeholder="Username" autocomplete="username" />
+      <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" />
+      <p id="authError" class="auth-error hidden"></p>
+      <div class="modal-actions">
+        <button id="authSubmit" class="primary">Log in</button>
+      </div>
+      <p class="muted tiny switch">
+        <span id="authSwitchText">New here?</span>
+        <a id="authSwitch" href="#">Create an account</a>
+      </p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
